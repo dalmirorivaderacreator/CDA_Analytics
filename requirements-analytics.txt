@@ -1,0 +1,5 @@
+# Analytics engineering stack (warehouse + transformations + lint)
+duckdb>=1.1
+dbt-core>=1.9
+dbt-duckdb>=1.9
+ruff>=0.6

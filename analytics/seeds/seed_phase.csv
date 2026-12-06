@@ -1,0 +1,5 @@
+phase,phase_order,short_code,eight_d_step,phase_name
+D3_CONTAINMENT,1,d3,D3,Emergency containment
+D2_D4_DIAGNOSIS,2,d2,D2/D4,IS / IS NOT diagnosis and root cause
+D5_D6_POKA_YOKE,3,d5,D5/D6,Poka-Yoke design and provocation test
+D7_D8_YOKOTEN,4,d7,D7/D8,Cognitive closure and Yokoten

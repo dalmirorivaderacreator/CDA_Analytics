@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CDA · Crisis Console</title>
+<style>
+:root{
+  --bg:#f6f7f9; --card:#fff; --ink:#1c2230; --muted:#667085; --line:#e2e6ee;
+  --accent:#2457d6; --accent-ink:#fff; --bad:#c0392b; --badbg:#fdecea; --ok:#1e8e5a;
+  --c-incident:#fde2e0; --c-symptom:#ffe9d1; --c-cause:#fff3c4; --c-control_gap:#e3f0ff;
+  --c-policy_gap:#e8e4ff; --c-safeguard:#d9f4e4; --c-lesson:#e9edf3;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#12151c; --card:#1a1f2a; --ink:#e8ebf2; --muted:#98a2b3; --line:#2c3342;
+  --accent:#6b93ff; --accent-ink:#0b1020; --bad:#ff8a7a; --badbg:#3a1f1f; --ok:#4cd08a;
+  --c-incident:#4a2626; --c-symptom:#4a3520; --c-cause:#4a4220; --c-control_gap:#20364f;
+  --c-policy_gap:#2f2a52; --c-safeguard:#1f4333; --c-lesson:#2a303d;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:20px 16px 8px;max-width:1000px;margin:0 auto}
+header h1{margin:0;font-size:20px}
+header p{margin:2px 0 0;color:var(--muted);font-size:13px}
+nav{display:flex;gap:6px;max-width:1000px;margin:12px auto 0;padding:0 16px;overflow-x:auto}
+nav button{flex:1;min-width:130px;padding:10px 8px;border:1px solid var(--line);background:var(--card);color:var(--muted);
+  border-radius:8px;cursor:pointer;font:inherit;font-size:13px;text-align:left}
+nav button b{display:block;color:var(--ink);font-size:13px}
+nav button.active{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+nav button.done b::after{content:" ✓";color:var(--ok)}
+main{max-width:1000px;margin:12px auto 60px;padding:0 16px}
+section{display:none;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+section.active{display:block}
+h2{margin:0 0 4px;font-size:17px} .sub{color:var(--muted);margin:0 0 14px;font-size:13px}
+textarea,input{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+textarea{min-height:90px;resize:vertical}
+input.invalid{border-color:var(--bad);background:var(--badbg)}
+label{display:block;font-size:12px;color:var(--muted);margin:0 0 3px}
+.btn{padding:10px 16px;border:0;border-radius:8px;background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:600;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--accent);border:1px solid var(--line);font-weight:500}
+.btn:disabled{opacity:.5;cursor:wait}
+.row{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;align-items:center}
+.status{font-size:13px;color:var(--muted)}
+.err{background:var(--badbg);color:var(--bad);border-radius:8px;padding:10px 12px;margin-top:12px;font-size:14px}
+.grid{display:grid;grid-template-columns:90px 1fr 1fr;gap:8px 10px;align-items:start}
+.grid .dim{font-weight:700;font-size:13px;padding-top:24px}
+.grid .hd{font-size:12px;font-weight:700;color:var(--muted)}
+.cards{display:grid;gap:10px;margin-top:16px}
+.card{border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card h3{margin:0 0 4px;font-size:14px}
+.card p{margin:4px 0}
+.tag{display:inline-block;font-size:11px;padding:1px 8px;border-radius:99px;background:var(--bg);border:1px solid var(--line);color:var(--muted);margin-right:4px}
+.sev-critical,.sev-high{color:var(--bad);border-color:var(--bad)}
+.num{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:12px;margin-right:6px}
+ul{margin:4px 0 4px 18px;padding:0} h4{margin:18px 0 6px;font-size:14px}
+.map{position:relative;overflow-x:auto;margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:14px}
+.map .cols{position:relative;display:flex;gap:70px;min-width:880px;z-index:1}
+.map .col{flex:1;display:flex;flex-direction:column;gap:14px;justify-content:center}
+.map svg{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+.node{border-radius:8px;padding:8px 10px;font-size:12.5px;border:1px solid var(--line)}
+.node small{display:block;color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.04em}
+.legend{font-size:12px;color:var(--muted);margin-top:6px}
+.warn{font-size:12px;color:var(--muted);margin-top:10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>CDA · Crisis Console <span class="status" id="caseid"></span></h1>
+  <p>Guided 8D flow: containment → diagnosis → Poka-Yoke → cognitive closure. Each step uses the previous result. <a href="#" id="newcase">Start a new case</a></p>
+</header>
+<nav id="nav"></nav>
+<main>
+
+<section id="s1">
+  <h2>1 · Containment (D3)</h2>
+  <p class="sub">Describe the incident. You get 3 provisional actions to stabilize within 15 minutes. No root cause analysis happens here.</p>
+  <textarea id="incident" placeholder="E.g. The line 3 welding station has produced porous seams since Monday night; 12% of units fail inspection."></textarea>
+  <div class="row">
+    <button class="btn" id="b1">Get containment actions</button>
+    <button class="btn ghost" id="ex">Load example</button>
+    <span class="status" id="st1"></span>
+  </div>
+  <div id="err1"></div><div id="out1" class="cards"></div>
+</section>
+
+<section id="s2">
+  <h2>2 · IS / IS NOT diagnosis (D2/D4)</h2>
+  <p class="sub">Fill all 4 dimensions in BOTH columns. If anything is missing the system rejects it (HTTP 422) without calling the model.</p>
+  <div class="grid" id="matrix"></div>
+  <div class="row">
+    <button class="btn" id="b2">Analyze root cause (3 legs)</button>
+    <button class="btn ghost" id="ex2">Load example</button>
+    <button class="btn ghost" id="bad2">Try with an empty field</button>
+    <span class="status" id="st2"></span>
+  </div>
+  <div id="err2"></div><div id="out2" class="cards"></div>
+</section>
+
+<section id="s3">
+  <h2>3 · Poka-Yoke and provocation test (D5/D6)</h2>
+  <p class="sub">Designs error-proof safeguards, then an ethical-hacker auditor tries to break them. Requires the step 2 diagnosis.</p>
+  <div class="row" style="margin-top:0"><button class="btn" id="b3">Design and audit safeguards</button><span class="status" id="st3"></span></div>
+  <div id="err3"></div><div id="out3"></div>
+</section>
+
+<section id="s4">
+  <h2>4 · Cognitive closure and Yokoten (D7/D8)</h2>
+  <p class="sub">Synthesizes the case into a concept map and proposes where to replicate the lessons. Requires steps 2 and 3.</p>
+  <div class="row" style="margin-top:0"><button class="btn" id="b4">Generate map and horizontal deployment</button><span class="status" id="st4"></span></div>
+  <div id="err4"></div><div id="out4"></div>
+</section>
+
+<p class="warn">Responses are generated by a language model: review them before acting. On the free Groq plan a per-minute rate limit may appear; the console retries automatically.</p>
+</main>
+
+<script>
+const API = "/api/v1";
+const newId=()=> (window.crypto&&crypto.randomUUID)? crypto.randomUUID() : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,c=>{const r=Math.random()*16|0;return (c==="x"?r:(r&3|8)).toString(16);});
+const S = {caseId:newId(), incident:"", containment:null, matrix:null, diagnosis:null, poka:null, yokoten:null};
+const $ = id => document.getElementById(id);
+
+function el(tag, attrs, ...kids){
+  const e = document.createElement(tag);
+  for (const [k,v] of Object.entries(attrs||{})){
+    if (k==="class") e.className=v; else if (k==="style") e.style.cssText=v; else e.setAttribute(k,v);
+  }
+  for (const c of kids.flat()) if (c!=null) e.append(c.nodeType? c : document.createTextNode(String(c)));
+  return e;
+}
+const clear = n => { while(n.firstChild) n.removeChild(n.firstChild); };
+
+/* ---------- navigation ---------- */
+const STEPS = ["Containment","Diagnosis","Poka-Yoke","Yokoten"];
+const DONE = [()=>S.containment,()=>S.diagnosis,()=>S.poka,()=>S.yokoten];
+function show(i){
+  STEPS.forEach((_,k)=>$("s"+(k+1)).classList.toggle("active",k===i));
+  renderNav(i);
+}
+function renderNav(active){
+  const nav=$("nav"); clear(nav);
+  STEPS.forEach((n,i)=>{
+    const b=el("button",{class:(i===active?"active ":"")+(DONE[i]()?"done":"")},el("b",{},`${i+1} · ${n}`), ["D3","D2/D4","D5/D6","D7/D8"][i]);
+    b.onclick=()=>show(i); nav.append(b);
+  });
+}
+
+/* ---------- API calls (auto-retry on 429) ---------- */
+async function api(path, body, statusEl){
+  for (let attempt=0; attempt<4; attempt++){
+    let r;
+    try { r = await fetch(API+path,{method:"POST",headers:{"Content-Type":"application/json","X-Case-Id":S.caseId,"X-Client":"ui"},body:JSON.stringify(body)}); }
+    catch(e){ return {ok:false,status:0,data:{detail:"Could not reach the server."}}; }
+    let data={}; try{ data = await r.json(); }catch(e){}
+    if (r.status===429 && attempt<3){
+      for (let s=25;s>0;s--){ statusEl.textContent=`Groq rate limit reached. Retrying in ${s}s…`; await new Promise(res=>setTimeout(res,1000)); }
+      statusEl.textContent="Retrying…"; continue;
+    }
+    return {ok:r.ok,status:r.status,data};
+  }
+}
+async function run(btn, statusEl, errBox, fn){
+  btn.disabled=true; clear(errBox); statusEl.textContent="Calling the model… (may take a few seconds)";
+  const t0=performance.now();
+  try{ await fn(); statusEl.textContent=`Done in ${((performance.now()-t0)/1000).toFixed(1)}s`; }
+  catch(e){ statusEl.textContent=""; errBox.append(el("div",{class:"err"},String(e.message||e))); }
+  btn.disabled=false; renderNav(current());
+}
+function current(){ return [...document.querySelectorAll("section")].findIndex(s=>s.classList.contains("active")); }
+function fail(res){
+  const d=res.data&&res.data.detail;
+  throw new Error(typeof d==="string"? d : (Array.isArray(d)? d.map(x=>x.msg).join("; ") : (d&&d.message)||`Error ${res.status}`));
+}
+
+/* ---------- step 1 ---------- */
+const EXAMPLE_INC="The line 3 welding station has produced porous seams since Monday night; 12% of units fail inspection.";
+$("ex").onclick=()=>{ $("incident").value=EXAMPLE_INC; };
+$("b1").onclick=()=>run($("b1"),$("st1"),$("err1"),async()=>{
+  const desc=$("incident").value.trim(); S.incident=desc;
+  const r=await api("/crisis/containment",{description:desc},$("st1")); if(!r.ok) fail(r);
+  S.containment=r.data; const out=$("out1"); clear(out);
+  out.append(el("div",{class:"status"},`Stabilization target: ${r.data.target_stabilization_time_minutes} min`));
+  r.data.provisional_actions.forEach(a=>out.append(el("div",{class:"card"},
+    el("h3",{},el("span",{class:"num"},a.action_id),a.title), el("p",{},a.execution_steps))));
+});
+
+/* ---------- step 2 ---------- */
+const DIMS=[["WHAT","is_what","is_not_what"],["WHERE","is_where","is_not_where"],["WHEN","is_when","is_not_when"],["HOW MUCH","is_how_much","is_not_how_much"]];
+const HINTS={is_what:"What IS affected",is_not_what:"What could be affected but is NOT",is_where:"Where it IS present",is_not_where:"Where it is NOT present",is_when:"When it IS happening",is_not_when:"When it is NOT happening",is_how_much:"Quantified scope",is_not_how_much:"Impact NOT reached"};
+(function(){
+  const g=$("matrix"); g.append(el("div"),el("div",{class:"hd"},"IS (occurs)"),el("div",{class:"hd"},"IS NOT (does not occur)"));
+  DIMS.forEach(([l,a,b])=>{ g.append(el("div",{class:"dim"},l));
+    [a,b].forEach(k=>g.append(el("div",{},el("label",{for:k},HINTS[k]),el("input",{id:k,autocomplete:"off"})))); });
+})();
+const EX_M={is_what:"Porosity in weld seams",is_not_what:"Other joint types are clean",is_where:"Line 3, station 4",is_not_where:"Lines 1 and 2 (same model and supplier)",is_when:"Night shift since Monday",is_not_when:"Day shift is stable",is_how_much:"12% of units",is_not_how_much:"No customer returns yet"};
+function fillMatrix(o){ Object.entries(o).forEach(([k,v])=>$(k).value=v); }
+$("ex2").onclick=()=>{ fillMatrix(EX_M); if(!$("incident").value) $("incident").value=EXAMPLE_INC; };
+$("bad2").onclick=()=>{ fillMatrix({...EX_M,is_not_where:""}); };
+$("b2").onclick=()=>run($("b2"),$("st2"),$("err2"),async()=>{
+  document.querySelectorAll("#matrix input").forEach(i=>i.classList.remove("invalid"));
+  const m={incident_description:$("incident").value.trim()}; DIMS.forEach(([,a,b])=>{m[a]=$(a).value;m[b]=$(b).value;});
+  S.matrix=m;
+  const r=await api("/diagnosis/analyze",m,$("st2"));
+  if(r.status===422 && r.data.detail && r.data.detail.missing_fields){
+    r.data.detail.missing_fields.forEach(f=>$(f)&&$(f).classList.add("invalid"));
+    $("st2").textContent="";
+    throw new Error("HTTP 422 · "+r.data.detail.message+" The model was NOT called.");
+  }
+  if(!r.ok) fail(r);
+  S.diagnosis=r.data; const out=$("out2"); clear(out);
+  const L=[["Technical occurrence","technical_occurrence"],["Detection escape","detection_escape"],["Management system failure","management_system_failure"]];
+  L.forEach(([t,k],i)=>{ const leg=r.data.root_cause[k];
+    out.append(el("div",{class:"card"},el("h3",{},el("span",{class:"num"},i+1),t),el("p",{},leg.statement),
+      leg.supporting_evidence.length? el("ul",{},leg.supporting_evidence.map(e=>el("li",{},e))):null)); });
+});
+
+/* ---------- step 3 ---------- */
+$("b3").onclick=()=>run($("b3"),$("st3"),$("err3"),async()=>{
+  if(!S.diagnosis) throw new Error("Complete the diagnosis (step 2) first.");
+  const r=await api("/poka-yoke/design",{incident_description:S.incident||S.matrix.incident_description||"(no description)",root_cause:S.diagnosis.root_cause},$("st3")); if(!r.ok) fail(r);
+  S.poka=r.data; const out=$("out3"); clear(out);
+  out.append(el("h4",{},"Safeguards (D5)"));
+  const c1=el("div",{class:"cards",style:"margin-top:0"}); out.append(c1);
+  r.data.safeguards.forEach(s=>c1.append(el("div",{class:"card"},
+    el("h3",{},el("span",{class:"num"},s.safeguard_id),s.title), el("span",{class:"tag"},s.type), el("span",{class:"tag"},s.addresses_leg.replaceAll("_"," ")),
+    el("p",{},s.description), el("p",{class:"status"},"Why failure becomes impossible: "+s.why_failure_becomes_impossible))));
+  const a=r.data.hacker_audit;
+  out.append(el("h4",{},"Ethical hacker audit (D6): loopholes found"));
+  const c2=el("div",{class:"cards",style:"margin-top:0"}); out.append(c2);
+  a.loopholes.forEach(l=>c2.append(el("div",{class:"card"},
+    el("h3",{},`Safeguard #${l.safeguard_id}`),el("span",{class:"tag sev-"+l.severity},"severity: "+l.severity),
+    el("p",{},l.loophole),el("p",{class:"status"},"Scenario: "+l.exploit_scenario))));
+  const t=a.rabbit_part_test;
+  out.append(el("h4",{},"Provocation test (Rabbit Part Test)"),el("p",{},t.objective));
+  if(t.safety_precautions.length) out.append(el("p",{class:"status"},"Precautions:"),el("ul",{},t.safety_precautions.map(x=>el("li",{},x))));
+  const c3=el("div",{class:"cards"}); out.append(c3);
+  t.steps.forEach(s=>c3.append(el("div",{class:"card"},el("h3",{},el("span",{class:"num"},s.step_number),`Provoke safeguard #${s.safeguard_id}`),
+    el("p",{},s.action),el("p",{class:"status"},"Expected safe outcome: "+s.expected_safe_outcome),el("p",{class:"status"},"Failure indicator: "+s.failure_indicator))));
+  out.append(el("p",{class:"status"},"Abort criteria: "+t.abort_criteria));
+});
+
+/* ---------- step 4 ---------- */
+const COLS=[["incident","symptom"],["cause","control_gap","policy_gap"],["safeguard"],["lesson"]];
+const CATNAME={incident:"Incident",symptom:"Symptom",cause:"Cause",control_gap:"Control gap",policy_gap:"Policy gap",safeguard:"Safeguard",lesson:"Lesson"};
+function drawMap(map, host){
+  const wrap=el("div",{class:"map"}); const cols=el("div",{class:"cols"}); wrap.append(cols);
+  const svgNS="http://www.w3.org/2000/svg"; const svg=document.createElementNS(svgNS,"svg"); wrap.prepend(svg);
+  const els={};
+  COLS.forEach(cats=>{ const col=el("div",{class:"col"});
+    map.nodes.filter(n=>cats.includes(n.category)).forEach(n=>{
+      const d=el("div",{class:"node",style:`background:var(--c-${n.category})`},el("small",{},CATNAME[n.category]||n.category),n.label);
+      els[n.id]=d; col.append(d); });
+    cols.append(col); });
+  host.append(wrap);
+  requestAnimationFrame(()=>{
+    const W=wrap.scrollWidth,H=wrap.scrollHeight; svg.setAttribute("viewBox",`0 0 ${W} ${H}`); svg.style.width=W+"px"; svg.style.height=H+"px";
+    const base=wrap.getBoundingClientRect(); const sc=wrap.scrollLeft;
+    const pos=n=>{const r=n.getBoundingClientRect();return{x:r.left-base.left+sc,y:r.top-base.top,w:r.width,h:r.height};};
+    const defs=document.createElementNS(svgNS,"defs"); defs.innerHTML='<marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#98a2b3"/></marker>'; svg.append(defs);
+    map.edges.forEach(e=>{ const a=els[e.source],b=els[e.target]; if(!a||!b) return; const p=pos(a),q=pos(b);
+      const fwd=q.x>=p.x; const x1=fwd?p.x+p.w:p.x, x2=fwd?q.x:q.x+q.w, y1=p.y+p.h/2,y2=q.y+q.h/2;
+      const same=Math.abs(p.x-q.x)<5;
+      const path=document.createElementNS(svgNS,"path");
+      const sx=same?p.x+p.w:x1, ex=same?q.x+q.w:x2, mx=same?sx+30:(sx+ex)/2;
+      path.setAttribute("d",`M${sx} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${ex} ${y2}`);
+      path.setAttribute("fill","none"); path.setAttribute("stroke","#98a2b3"); path.setAttribute("stroke-width","1.3"); path.setAttribute("marker-end","url(#ar)");
+      const tt=document.createElementNS(svgNS,"title"); tt.textContent=e.relation; path.append(tt); svg.append(path); });
+  });
+}
+$("b4").onclick=()=>run($("b4"),$("st4"),$("err4"),async()=>{
+  if(!S.diagnosis||!S.poka) throw new Error("Complete steps 2 and 3 first.");
+  const body={incident_description:S.incident||S.matrix.incident_description||"(no description)",root_cause:S.diagnosis.root_cause,poka_yoke:S.poka};
+  if(S.containment) body.containment=S.containment;
+  if(S.matrix) body.matrix=S.matrix;
+  const r=await api("/yokoten/closure",body,$("st4")); if(!r.ok) fail(r);
+  S.yokoten=r.data; const out=$("out4"); clear(out);
+  out.append(el("h4",{},"Case concept map"),el("p",{class:"legend"},"Hover an arrow to see the relation."));
+  drawMap(r.data.concept_map,out);
+  out.append(el("h4",{},"Lessons learned"),el("ul",{},r.data.lessons_learned.map(x=>el("li",{},x))));
+  out.append(el("h4",{},"Horizontal deployment (Yokoten)"));
+  const c=el("div",{class:"cards",style:"margin-top:0"}); out.append(c);
+  r.data.horizontal_deployments.forEach(d=>c.append(el("div",{class:"card"},el("h3",{},d.target_unit),el("span",{class:"tag"},"priority: "+d.priority),el("p",{},d.action),el("p",{class:"status"},d.rationale))));
+});
+
+function paintCase(){ $("caseid").textContent="case "+S.caseId.slice(0,8); }
+$("newcase").onclick=e=>{ e.preventDefault(); location.reload(); };
+paintCase();
+show(0);
+</script>
+</body>
+</html>

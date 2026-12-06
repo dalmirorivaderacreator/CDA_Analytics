@@ -1,0 +1,7 @@
+version: 2
+
+groups:
+  - name: analytics
+    owner:
+      name: Analytics Engineering
+      email: analytics-engineering@example.com

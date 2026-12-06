@@ -1,0 +1,242 @@
+version: 2
+
+models:
+  # ---------------------------------------------------------------- dimensions
+  - name: dim_date
+    description: "Calendar dimension. Grain: one row per day over the observed range (+/- 7 days)."
+    config: {contract: {enforced: true}}
+    columns:
+      - {name: date_day, data_type: date, constraints: [{type: not_null}], data_tests: [unique]}
+      - {name: year_number, data_type: integer}
+      - {name: month_number, data_type: integer}
+      - {name: week_start, data_type: date}
+      - {name: month_start, data_type: date}
+      - {name: iso_day_of_week, data_type: integer, data_tests: [{value_between: {arguments: {min_value: 1, max_value: 7}}}]}
+      - {name: day_name, data_type: varchar}
+      - {name: is_weekend, data_type: boolean}
+
+  - name: dim_phase
+    description: "The four CDA phases with their 8D step. Grain: one row per phase."
+    config: {contract: {enforced: true}}
+    columns:
+      - {name: phase, data_type: varchar, constraints: [{type: not_null}], data_tests: [unique]}
+      - {name: phase_order, data_type: integer, data_tests: [unique]}
+      - {name: short_code, data_type: varchar}
+      - {name: eight_d_step, data_type: varchar}
+      - {name: phase_name, data_type: varchar}
+
+  - name: dim_outcome
+    description: "LLM call outcomes with failure classification. Grain: one row per outcome."
+    config: {contract: {enforced: true}}
+    columns:
+      - {name: outcome, data_type: varchar, constraints: [{type: not_null}], data_tests: [unique]}
+      - {name: is_failure, data_type: boolean}
+      - {name: is_retryable, data_type: boolean}
+      - {name: failure_category, data_type: varchar}
+      - {name: description, data_type: varchar}
+
+  - name: dim_model
+    description: "LLM models observed in the data. Grain: one row per model."
+    config: {contract: {enforced: true}}
+    columns:
+      - {name: model_key, data_type: varchar, constraints: [{type: not_null}], data_tests: [unique]}
+      - {name: model, data_type: varchar, data_tests: [unique, not_null]}
+      - {name: provider, data_type: varchar}
+      - {name: first_seen_at, data_type: timestamp}
+      - {name: last_seen_at, data_type: timestamp}
+      - {name: lifetime_calls, data_type: bigint}
+      - {name: is_active, data_type: boolean, description: "Seen within 14 days of the most recent call in the data."}
+
+  # --------------------------------------------------------------------- facts
+  - name: fct_cases
+    description: >
+      Central entity. Grain: one row per incident case. Funnel flags, cycle times, gate friction,
+      LLM effort and cost. {{ doc('full_cycle') }}
+    config: {contract: {enforced: true}}
+    data_tests:
+      - expression_is_true: {arguments: {expression: "phases_completed between 0 and 4"}}
+      - expression_is_true: {arguments: {expression: "gate_rejections <= gate_checks"}}
+      - expression_is_true: {arguments: {expression: "failed_requests <= total_requests"}}
+      - expression_is_true:
+          arguments: {expression: "not is_full_cycle or phases_completed = 4"}
+    columns:
+      - {name: case_key, data_type: varchar, constraints: [{type: not_null}], data_tests: [unique]}
+      - {name: source_system, data_type: varchar}
+      - {name: case_id, data_type: varchar}
+      - {name: created_at, data_type: timestamp}
+      - {name: created_date, data_type: date, data_tests: [{relationships: {arguments: {to: ref('dim_date'), field: date_day}}}]}
+      - {name: channel, data_type: varchar}
+      - {name: is_synthetic, data_type: boolean}
+      - {name: total_requests, data_type: integer}
+      - {name: failed_requests, data_type: integer}
+      - {name: had_failed_request, data_type: boolean}
+      - {name: completed_d3, data_type: boolean}
+      - {name: completed_d2, data_type: boolean}
+      - {name: completed_d5, data_type: boolean}
+      - {name: completed_d7, data_type: boolean}
+      - {name: phases_completed, data_type: integer}
+      - {name: furthest_phase_order, data_type: integer}
+      - {name: is_full_cycle, data_type: boolean}
+      - {name: minutes_to_containment, data_type: bigint, data_tests: [not_negative]}
+      - {name: minutes_to_diagnosis, data_type: bigint, data_tests: [not_negative]}
+      - {name: hours_to_closure, data_type: double, data_tests: [not_negative]}
+      - {name: gate_checks, data_type: integer}
+      - {name: gate_rejections, data_type: integer}
+      - {name: first_gate_attempt_passed, data_type: boolean}
+      - {name: llm_calls, data_type: integer}
+      - {name: llm_retries, data_type: integer}
+      - {name: llm_cost_usd, data_type: double, data_tests: [not_negative]}
+      - {name: llm_seconds, data_type: double}
+
+  - name: fct_llm_calls
+    description: "Grain: one row per logical LLM call (after provider retries)."
+    config: {contract: {enforced: true}}
+    data_tests:
+      - expression_is_true: {arguments: {expression: "is_success = (outcome = 'success')"}}
+      - expression_is_true:
+          arguments: {expression: "total_tokens is null or total_tokens = prompt_tokens + completion_tokens"}
+    columns:
+      - {name: llm_call_key, data_type: varchar, constraints: [{type: not_null}], data_tests: [unique]}
+      - {name: case_key, data_type: varchar, data_tests: [not_null, {relationships: {arguments: {to: ref('fct_cases'), field: case_key}}}]}
+      - {name: date_key, data_type: date, data_tests: [{relationships: {arguments: {to: ref('dim_date'), field: date_day}}}]}
+      - {name: model_key, data_type: varchar, data_tests: [{relationships: {arguments: {to: ref('dim_model'), field: model_key}}}]}
+      - {name: source_system, data_type: varchar}
+      - {name: phase, data_type: varchar, data_tests: [{relationships: {arguments: {to: ref('dim_phase'), field: phase}}}]}
+      - {name: purpose, data_type: varchar}
+      - {name: outcome, data_type: varchar, data_tests: [{relationships: {arguments: {to: ref('dim_outcome'), field: outcome}}}]}
+      - {name: started_at, data_type: timestamp}
+      - {name: latency_ms, data_type: integer, data_tests: [not_negative]}
+      - {name: latency_seconds, data_type: double}
+      - {name: attempts, data_type: integer}
+      - {name: retries, data_type: integer, data_tests: [not_negative]}
+      - {name: http_status, data_type: integer}
+      - {name: prompt_tokens, data_type: integer}
+      - {name: completion_tokens, data_type: integer}
+      - {name: total_tokens, data_type: integer}
+      - {name: cost_usd, data_type: double}
+      - {name: is_success, data_type: boolean}
+      - {name: is_retried, data_type: boolean}
+
+  - name: fct_api_requests
+    description: "Grain: one row per instrumented API request, including 4xx/5xx."
+    config: {contract: {enforced: true}}
+    columns:
+      - {name: api_request_key, data_type: varchar, constraints: [{type: not_null}], data_tests: [unique]}
+      - {name: case_key, data_type: varchar, data_tests: [{relationships: {arguments: {to: ref('fct_cases'), field: case_key}}}]}
+      - {name: date_key, data_type: date}
+      - {name: source_system, data_type: varchar}
+      - {name: phase, data_type: varchar, data_tests: [{relationships: {arguments: {to: ref('dim_phase'), field: phase}}}]}
+      - {name: http_status, data_type: integer}
+      - {name: is_success, data_type: boolean}
+      - {name: duration_ms, data_type: integer}
+      - {name: created_at, data_type: timestamp}
+
+  - name: fct_gate_checks
+    description: "Grain: one row per IS / IS NOT gate evaluation. {{ doc('gate_rejection') }}"
+    config: {contract: {enforced: true}}
+    columns:
+      - {name: gate_check_key, data_type: varchar, constraints: [{type: not_null}], data_tests: [unique]}
+      - {name: case_key, data_type: varchar, data_tests: [{relationships: {arguments: {to: ref('fct_cases'), field: case_key}}}]}
+      - {name: date_key, data_type: date}
+      - {name: source_system, data_type: varchar}
+      - {name: checked_at, data_type: timestamp}
+      - {name: attempt_number, data_type: integer}
+      - {name: passed, data_type: boolean}
+      - {name: n_missing, data_type: integer}
+      - {name: missing_fields_list, data_type: "varchar[]"}
+      - {name: is_first_attempt, data_type: boolean}
+      - {name: case_eventually_passed, data_type: boolean}
+
+  # ------------------------------------------------------------------ KPI marts
+  - name: mart_daily_llm_reliability
+    description: "Grain: date x model x phase. Reliability, latency and cost of the LLM dependency. {{ doc('success_rate') }}"
+    config: {contract: {enforced: true}}
+    data_tests:
+      - unique_combination: {arguments: {combination_of_columns: [date_key, model, phase]}}
+      - expression_is_true: {arguments: {expression: "calls = successful_calls + failed_calls"}}
+      - expression_is_true: {arguments: {expression: "p50_latency_ms <= p95_latency_ms"}}
+    columns:
+      - {name: date_key, data_type: date, constraints: [{type: not_null}]}
+      - {name: model, data_type: varchar}
+      - {name: phase, data_type: varchar}
+      - {name: calls, data_type: bigint}
+      - {name: successful_calls, data_type: bigint}
+      - {name: failed_calls, data_type: bigint}
+      - {name: retried_calls, data_type: bigint}
+      - {name: rate_limited_calls, data_type: bigint}
+      - {name: model_quality_failures, data_type: bigint}
+      - {name: success_rate, data_type: double, data_tests: [{value_between: {arguments: {min_value: 0, max_value: 1}}}]}
+      - {name: retry_rate, data_type: double, data_tests: [{value_between: {arguments: {min_value: 0, max_value: 1}}}]}
+      - {name: p50_latency_ms, data_type: double}
+      - {name: p95_latency_ms, data_type: double}
+      - {name: total_tokens, data_type: bigint}
+      - {name: total_cost_usd, data_type: double, data_tests: [not_negative]}
+
+  - name: mart_model_comparison
+    description: "Grain: one row per model. Compares reliability, latency and cost across models (e.g. before/after a migration)."
+    config: {contract: {enforced: true}}
+    columns:
+      - {name: model, data_type: varchar, data_tests: [unique, not_null]}
+      - {name: provider, data_type: varchar}
+      - {name: first_seen_at, data_type: timestamp}
+      - {name: last_seen_at, data_type: timestamp}
+      - {name: calls, data_type: bigint}
+      - {name: success_rate, data_type: double, data_tests: [{value_between: {arguments: {min_value: 0, max_value: 1}}}]}
+      - {name: rate_limit_rate, data_type: double}
+      - {name: model_quality_failure_rate, data_type: double}
+      - {name: p50_latency_ms, data_type: double}
+      - {name: p95_latency_ms, data_type: double}
+      - {name: avg_completion_tokens, data_type: double}
+      - {name: cost_per_successful_call_usd, data_type: double}
+
+  - name: mart_phase_funnel_weekly
+    description: "Grain: case-creation week x channel. Cohort funnel across the four phases."
+    config: {contract: {enforced: true}}
+    data_tests:
+      - unique_combination: {arguments: {combination_of_columns: [week_start, channel]}}
+      - expression_is_true: {arguments: {expression: "cases_completed_d7 <= cases"}}
+    columns:
+      - {name: week_start, data_type: date, constraints: [{type: not_null}]}
+      - {name: channel, data_type: varchar}
+      - {name: cases, data_type: bigint}
+      - {name: cases_completed_d3, data_type: bigint}
+      - {name: cases_completed_d2, data_type: bigint}
+      - {name: cases_completed_d5, data_type: bigint}
+      - {name: cases_completed_d7, data_type: bigint}
+      - {name: d3_reach_rate, data_type: double, data_tests: [{value_between: {arguments: {min_value: 0, max_value: 1}}}]}
+      - {name: d2_reach_rate, data_type: double, data_tests: [{value_between: {arguments: {min_value: 0, max_value: 1}}}]}
+      - {name: d5_reach_rate, data_type: double, data_tests: [{value_between: {arguments: {min_value: 0, max_value: 1}}}]}
+      - {name: d7_reach_rate, data_type: double, data_tests: [{value_between: {arguments: {min_value: 0, max_value: 1}}}]}
+      - {name: full_cycle_rate, data_type: double, data_tests: [{value_between: {arguments: {min_value: 0, max_value: 1}}}]}
+      - {name: median_hours_to_closure, data_type: double}
+
+  - name: mart_gate_friction_weekly
+    description: "Grain: week. Poka-Yoke gate rejections and operator learning curve. {{ doc('gate_rejection') }}"
+    config: {contract: {enforced: true}}
+    columns:
+      - {name: week_start, data_type: date, constraints: [{type: not_null}], data_tests: [unique]}
+      - {name: checks, data_type: bigint}
+      - {name: rejected_checks, data_type: bigint}
+      - {name: rejection_rate, data_type: double, data_tests: [{value_between: {arguments: {min_value: 0, max_value: 1}}}]}
+      - {name: first_attempt_checks, data_type: bigint}
+      - {name: first_attempt_rejections, data_type: bigint}
+      - {name: first_attempt_rejection_rate, data_type: double}
+      - {name: avg_missing_fields_per_rejection, data_type: double}
+      - {name: cases_abandoned_at_gate, data_type: bigint}
+
+  - name: mart_gate_missing_fields_weekly
+    description: "Grain: week x matrix field. Which IS / IS NOT fields operators most often leave empty."
+    config: {contract: {enforced: true}}
+    data_tests:
+      - unique_combination: {arguments: {combination_of_columns: [week_start, field_name]}}
+    columns:
+      - {name: week_start, data_type: date}
+      - name: field_name
+        data_type: varchar
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [is_what, is_not_what, is_where, is_not_where, is_when, is_not_when, is_how_much, is_not_how_much]
+      - {name: dimension, data_type: varchar, data_tests: [{accepted_values: {arguments: {values: [WHAT, WHERE, WHEN, HOW MUCH]}}}]}
+      - {name: side, data_type: varchar, data_tests: [{accepted_values: {arguments: {values: [IS, IS NOT]}}}]}
+      - {name: times_missing, data_type: bigint}

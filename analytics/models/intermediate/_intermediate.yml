@@ -1,0 +1,79 @@
+version: 2
+
+models:
+  - name: int_llm_calls_priced
+    description: "LLM calls with retries and estimated cost (price effective on the call date)."
+    columns:
+      - name: llm_call_key
+        data_tests: [unique, not_null]
+      - name: cost_usd
+        data_tests: [not_negative]
+  - name: int_cases_phase_summary
+    description: "Per-case pivot of phase completion timestamps and request counts."
+    columns:
+      - name: case_key
+        data_tests: [unique, not_null]
+  - name: int_gate_checks_ranked
+    description: "Gate evaluations with attempt order and eventual-pass flag."
+    columns:
+      - name: gate_check_key
+        data_tests: [unique, not_null]
+      - name: attempt_number
+        data_tests: [not_null]
+
+unit_tests:
+  - name: test_cost_is_priced_per_million_tokens
+    description: "1M prompt + 2M completion tokens at 0.5 / 1.0 USD per Mtok costs 2.5 USD; retries = attempts - 1."
+    model: int_llm_calls_priced
+    given:
+      - input: ref('stg_cda__llm_calls')
+        rows:
+          - {llm_call_key: a, model: m1, started_date: "2026-06-10", attempts: 3, prompt_tokens: 1000000, completion_tokens: 2000000}
+      - input: ref('seed_model_pricing')
+        rows:
+          - {model: m1, input_usd_per_mtok: 0.5, output_usd_per_mtok: 1.0, valid_from: "2026-01-01"}
+    expect:
+      rows:
+        - {llm_call_key: a, retries: 2, cost_usd: 2.5}
+
+  - name: test_cost_is_null_when_call_has_no_tokens
+    description: "Failed calls that never reached the model have no tokens, so no cost."
+    model: int_llm_calls_priced
+    given:
+      - input: ref('stg_cda__llm_calls')
+        rows:
+          - {llm_call_key: a, model: m1, started_date: "2026-06-10", attempts: 3}
+      - input: ref('seed_model_pricing')
+        rows:
+          - {model: m1, input_usd_per_mtok: 0.5, output_usd_per_mtok: 1.0, valid_from: "2026-01-01"}
+    expect:
+      rows:
+        - {llm_call_key: a, cost_usd: null}
+
+  - name: test_price_effective_date_window_is_respected
+    description: "A call outside the price validity window must not be priced."
+    model: int_llm_calls_priced
+    given:
+      - input: ref('stg_cda__llm_calls')
+        rows:
+          - {llm_call_key: a, model: m1, started_date: "2027-01-01", attempts: 1, prompt_tokens: 1000000, completion_tokens: 1000000}
+      - input: ref('seed_model_pricing')
+        rows:
+          - {model: m1, input_usd_per_mtok: 0.5, output_usd_per_mtok: 1.0, valid_from: "2026-01-01", valid_to: "2026-12-31"}
+    expect:
+      rows:
+        - {llm_call_key: a, cost_usd: null}
+
+  - name: test_gate_attempt_numbering_and_eventual_pass
+    model: int_gate_checks_ranked
+    given:
+      - input: ref('stg_cda__gate_checks')
+        rows:
+          - {gate_check_key: g1, case_key: c1, source_id: 1, checked_at: "2026-06-10 10:00:00", passed: false}
+          - {gate_check_key: g2, case_key: c1, source_id: 2, checked_at: "2026-06-10 10:05:00", passed: true}
+          - {gate_check_key: g3, case_key: c2, source_id: 3, checked_at: "2026-06-10 11:00:00", passed: false}
+    expect:
+      rows:
+        - {gate_check_key: g1, attempt_number: 1, case_eventually_passed: true}
+        - {gate_check_key: g2, attempt_number: 2, case_eventually_passed: true}
+        - {gate_check_key: g3, attempt_number: 1, case_eventually_passed: false}

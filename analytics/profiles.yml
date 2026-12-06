@@ -1,0 +1,9 @@
+# No secrets here: DuckDB is a local file. Override the path with CDA_WAREHOUSE_PATH (e.g. in CI).
+cda_analytics:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('CDA_WAREHOUSE_PATH', '../warehouse/cda.duckdb') }}"
+      schema: main
+      threads: 4

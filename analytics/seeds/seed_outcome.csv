@@ -1,0 +1,9 @@
+outcome,is_failure,is_retryable,failure_category,description
+success,false,false,none,Call returned a valid payload
+rate_limited,true,true,provider_capacity,Provider rate limit persisted after all retries
+connection_error,true,true,provider_capacity,Provider unreachable or timed out after all retries
+provider_error,true,false,provider_capacity,Non-retryable provider error (HTTP 4xx/5xx)
+invalid_json,true,true,model_quality,Model answered with something that is not a JSON object
+schema_violation,true,true,model_quality,JSON did not match the expected Pydantic schema
+semantic_violation,true,true,model_quality,Valid schema but internally inconsistent (e.g. unknown safeguard id)
+not_configured,true,false,configuration,Server has no LLM credentials configured

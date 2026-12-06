@@ -1,0 +1,69 @@
+version: 2
+
+models:
+  - name: stg_cda__cases
+    description: "Cleaned cases. Grain: one row per (source_system, case_id)."
+    columns:
+      - name: case_key
+        data_tests: [unique, not_null]
+      - name: channel
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [ui, api]
+  - name: stg_cda__api_requests
+    description: "Cleaned API requests. Grain: one row per request."
+    columns:
+      - name: api_request_key
+        data_tests: [unique, not_null]
+      - name: case_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('stg_cda__cases'), field: case_key}
+      - name: phase
+        data_tests:
+          - relationships:
+              arguments: {to: ref('seed_phase'), field: phase}
+      - name: http_status
+        data_tests:
+          - accepted_values:
+              config: {severity: warn}
+              arguments:
+                values: [200, 422, 429, 502, 503]
+      - name: duration_ms
+        data_tests: [not_negative]
+  - name: stg_cda__llm_calls
+    description: "Cleaned LLM calls. Grain: one row per logical call (after retries)."
+    columns:
+      - name: llm_call_key
+        data_tests: [unique, not_null]
+      - name: case_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('stg_cda__cases'), field: case_key}
+      - name: outcome
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('seed_outcome'), field: outcome}
+      - name: attempts
+        data_tests:
+          - value_between:
+              arguments: {min_value: 1, max_value: 10}
+      - name: latency_ms
+        data_tests: [not_negative]
+  - name: stg_cda__gate_checks
+    description: "Cleaned IS / IS NOT gate evaluations. `missing_fields_list` is parsed from JSON."
+    data_tests:
+      - expression_is_true:
+          arguments: {expression: "n_missing = len(missing_fields_list)"}
+    columns:
+      - name: gate_check_key
+        data_tests: [unique, not_null]
+      - name: case_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('stg_cda__cases'), field: case_key}

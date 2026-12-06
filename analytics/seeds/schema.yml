@@ -1,0 +1,36 @@
+version: 2
+
+seeds:
+  - name: seed_phase
+    description: "Reference data for the four CDA phases (8D mapping and funnel order)."
+    config: {tags: ["reference"]}
+    columns:
+      - name: phase
+        data_tests: [unique, not_null]
+      - name: phase_order
+        data_tests: [unique, not_null]
+  - name: seed_outcome
+    description: "Closed vocabulary of LLM call outcomes with failure classification. Mirrors app/telemetry.py::OUTCOMES."
+    config: {tags: ["reference"]}
+    columns:
+      - name: outcome
+        data_tests: [unique, not_null]
+      - name: failure_category
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [none, provider_capacity, model_quality, configuration]
+  - name: seed_model_pricing
+    description: "Illustrative per-million-token prices used for cost estimation. NOT authoritative: verify against provider pricing before using cost figures for decisions."
+    config: {tags: ["reference"]}
+    data_tests:
+      - unique_combination:
+          arguments:
+            combination_of_columns: [model, valid_from]
+    columns:
+      - name: model
+        data_tests: [not_null]
+      - name: input_usd_per_mtok
+        data_tests: [not_null, not_negative]
+      - name: output_usd_per_mtok
+        data_tests: [not_null, not_negative]

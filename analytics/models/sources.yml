@@ -1,0 +1,26 @@
+version: 2
+
+sources:
+  - name: raw
+    description: >
+      Operational tables loaded from the CDA app (and the synthetic generator) by
+      `pipelines/extract_load.py`. Append-only, tagged by `source_system`. Payload tables are
+      intentionally absent (privacy by design).
+    schema: raw
+    config:
+      loaded_at_field: _loaded_at
+      freshness:
+        warn_after: {count: 1, period: day}
+        error_after: {count: 30, period: day}
+    tables:
+      - name: cases
+        description: "One row per incident case."
+        columns:
+          - name: case_id
+            data_tests: [not_null]
+      - name: api_requests
+        description: "One row per instrumented API request, including failures."
+      - name: llm_calls
+        description: "One row per logical LLM call (after retries)."
+      - name: gate_checks
+        description: "One row per IS / IS NOT gate evaluation."

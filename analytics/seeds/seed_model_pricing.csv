@@ -1,0 +1,3 @@
+model,provider,input_usd_per_mtok,output_usd_per_mtok,valid_from,valid_to,note
+llama-3.3-70b-versatile,groq,0.59,0.79,2025-01-01,,illustrative placeholder rate - verify against provider pricing
+openai/gpt-oss-120b,groq,0.15,0.75,2025-01-01,,illustrative placeholder rate - verify against provider pricing
